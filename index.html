@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Google風ウェブルーレット</title>
+    <style>
+        body {
+            font-family: Roboto, Arial, sans-serif;
+            background-color: #ffffff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            color: #3c4043;
+        }
+        .settings-panel {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 40px;
+            font-size: 14px;
+        }
+        .rigged-label {
+            user-select: none;
+            color: #5f6368;
+        }
+        select {
+            padding: 6px 12px;
+            border-radius: 4px;
+            border: 1px solid #dadce0;
+            font-size: 14px;
+            background-color: #fff;
+            cursor: pointer;
+        }
+        .roulette-wrapper {
+            position: relative;
+            width: 350px;
+            height: 350px;
+        }
+        .arrow-pointer {
+            position: absolute;
+            right: -25px;
+            top: 50%;
+            transform: translateY(-50%) rotate(-90deg);
+            width: 0;
+            height: 0;
+            border-left: 15px solid transparent;
+            border-right: 15px solid transparent;
+            border-top: 25px solid #5f6368;
+            z-index: 10;
+        }
+        canvas {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+            transition: transform 5s cubic-bezier(0.1, 0.8, 0.1, 1);
+        }
+        .spin-center-button {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 70px;
+            height: 70px;
+            background-color: #ffffff;
+            border-radius: 50%;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 16px;
+            color: #1a73e8;
+            cursor: pointer;
+            user-select: none;
+            z-index: 5;
+            border: 2px solid #dadce0;
+        }
+        .spin-center-button:active {
+            background-color: #f8f9fa;
+            transform: translate(-50%, -50%) scale(0.95);
+        }
+        .spin-center-button.disabled {
+            color: #aaabc0;
+            cursor: not-allowed;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="settings-panel">
+        <span class="rigged-label">ホイールサイズ</span>
+        <select id="wheel-size-select" onchange="updateSegments()">
+            <option value="4">4</option>
+            <option value="6" selected>6</option>
+            <option value="8">8</option>
+            <option value="12">12</option>
+            <option value="20">20</option>
+        </select>
+    </div>
+
+    <div class="roulette-wrapper">
+        <div class="arrow-pointer"></div>
+        <canvas id="roulette-canvas" width="400" height="400"></canvas>
+        <div class="spin-center-button" id="spin-btn" onclick="spin()">SPIN</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('roulette-canvas');
+        const ctx = canvas.getContext('2d');
+        const spinBtn = document.getElementById('spin-btn');
+        const sizeSelect = document.getElementById('wheel-size-select');
+
+        const googleColors = ['#4285F4', '#EA4335', '#FBBC05', '#34A853', '#9c27b0', '#00bcd4', '#ff5722', '#e91e63'];
+        
+        let segments = [];
+        let currentRotation = 0;
+        let isSpinning = false;
+        
+        // それぞれのキーを監視するフラグ
+        let isSKeyPressed = false;
+        let isDKeyPressed = false;
+
+        // --- キーボードの入力を監視 ---
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 's' || e.key === 'S') isSKeyPressed = true;
+            if (e.key === 'd' || e.key === 'D') isDKeyPressed = true;
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 's' || e.key === 'S') isSKeyPressed = false;
+            if (e.key === 'd' || e.key === 'D') isDKeyPressed = false;
+        });
+
+        function updateSegments() {
+            if (isSpinning) return;
+            const size = parseInt(sizeSelect.value);
+            segments = [];
+            for (let i = 1; i <= size; i++) {
+                segments.push(i.toString());
+            }
+            drawWheel();
+        }
+
+        function drawWheel() {
+            const numSegments = segments.length;
+            const arcAngle = (2 * Math.PI) / numSegments;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            for (let i = 0; i < numSegments; i++) {
+                const angle = i * arcAngle;
+                
+                ctx.beginPath();
+                ctx.fillStyle = googleColors[i % googleColors.length];
+                ctx.moveTo(200, 200);
+                ctx.arc(200, 200, 195, angle, angle + arcAngle);
+                ctx.lineTo(200, 200);
+                ctx.fill();
+
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.save();
+                ctx.translate(200, 200);
+                ctx.rotate(angle + arcAngle / 2);
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 22px Arial';
+                ctx.textAlign = 'right';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(segments[i], 160, 0);
+                ctx.restore();
+            }
+        }
+
+        function spin() {
+            if (isSpinning) return;
+            isSpinning = true;
+            spinBtn.classList.add('disabled');
+
+            let targetIndex;
+            const numSegments = segments.length;
+
+            // キー入力による分岐判定
+            if (isSKeyPressed) {
+                targetIndex = 0; // Sキーを押しながらで「1」確定
+            } else if (isDKeyPressed) {
+                targetIndex = 1; // Dキーを押しながらで「2」確定
+            } else {
+                targetIndex = Math.floor(Math.random() * numSegments); // 通常は完全ランダム
+            }
+            
+            const segmentDegrees = 360 / numSegments;
+            const baseTargetAngle = 360 - (targetIndex * segmentDegrees) - (segmentDegrees / 2);
+            const extraSpins = 1800;
+            currentRotation += extraSpins + (baseTargetAngle - (currentRotation % 360));
+
+            canvas.style.transform = `rotate(${currentRotation}deg)`;
+
+            setTimeout(() => {
+                isSpinning = false;
+                spinBtn.classList.remove('disabled');
+            }, 5000);
+        }
+
+        updateSegments();
+    </script>
+</body>
+</html>
